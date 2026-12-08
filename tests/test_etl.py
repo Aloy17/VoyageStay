@@ -23,7 +23,7 @@ SCHEMA_PATH = (
 
 
 @pytest.fixture()
-def etl_db(tmp_path: Path) -> Path:
+def etl_db(tmp_path):
     """Create an isolated temporary SQLite database with schema and rows."""
     db_path = tmp_path / "test_etl.db"
     conn = sqlite3.connect(db_path)
@@ -130,7 +130,7 @@ def etl_db(tmp_path: Path) -> Path:
     return db_path
 
 
-def _mock_response(payload: dict, status_code: int = 200) -> MagicMock:
+def _mock_response(payload, status_code=200):
     """Create a mock requests.Response object."""
     resp = MagicMock()
     resp.status_code = status_code
@@ -143,7 +143,7 @@ def _mock_response(payload: dict, status_code: int = 200) -> MagicMock:
     return resp
 
 
-def test_fetch_frankfurter_rates_success_and_inversion() -> None:
+def test_fetch_frankfurter_rates_success_and_inversion():
     """Valid Frankfurter response is inverted to INR per 1 foreign unit."""
     payload = {
         "amount": 1.0,
@@ -162,7 +162,7 @@ def test_fetch_frankfurter_rates_success_and_inversion() -> None:
     assert rates["SGD"] == Decimal("62.5000")
 
 
-def test_aed_fallback_and_api_failure_handling() -> None:
+def test_aed_fallback_and_api_failure_handling():
     """AED uses Sample Fallback; API failure obeys ALLOW_SAMPLE_RATES."""
     payload = {
         "amount": 1.0,
@@ -180,7 +180,12 @@ def test_aed_fallback_and_api_failure_handling() -> None:
     with patch("src.etl.requests.get", return_value=_mock_response(payload)):
         bundle = get_exchange_rates(cfg_on)
         assert bundle["mode"] == "live_with_sample_fallback"
-        aed_row = [r for r in bundle["rates"] if r[0] == "AED"][0]
+        aed_row = None
+        for rate_row in bundle["rates"]:
+            if rate_row[0] == "AED":
+                aed_row = rate_row
+                break
+        assert aed_row is not None
         assert aed_row[3] == "Sample Fallback"
 
         with pytest.raises(ExchangeRateError):
@@ -193,9 +198,7 @@ def test_aed_fallback_and_api_failure_handling() -> None:
             get_exchange_rates(cfg_off)
 
 
-def test_upsert_replaces_synthetic_but_never_overwrites_api(
-    etl_db: Path,
-) -> None:
+def test_upsert_replaces_synthetic_but_never_overwrites_api(etl_db):
     """API UPSERT replaces synthetic row; fallback never overwrites API."""
     conn = sqlite3.connect(etl_db)
     try:
@@ -224,9 +227,7 @@ def test_upsert_replaces_synthetic_but_never_overwrites_api(
         conn.close()
 
 
-def test_etl_full_conversion_idempotency_and_recalculation(
-    etl_db: Path, tmp_path: Path
-) -> None:
+def test_etl_full_conversion_idempotency_and_recalculation(etl_db, tmp_path):
     """ETL converts all 5 FX currencies, keeps INR, and recalculates."""
     payload1 = {
         "amount": 1.0,
@@ -323,9 +324,7 @@ def test_etl_full_conversion_idempotency_and_recalculation(
     assert usd_inr == 10012.0
 
 
-def test_transaction_rolls_back_on_failure(
-    etl_db: Path, tmp_path: Path
-) -> None:
+def test_transaction_rolls_back_on_failure(etl_db, tmp_path):
     """Transaction rollback restores inserts, updates, payments, and FKs."""
     conn = sqlite3.connect(etl_db)
     try:
@@ -380,9 +379,7 @@ def test_transaction_rolls_back_on_failure(
     assert fk_check == []
 
 
-def test_fetch_frankfurter_rates_invalid_responses_and_config(
-    tmp_path: Path,
-) -> None:
+def test_fetch_frankfurter_rates_invalid_responses_and_config(tmp_path):
     """HTTP errors, non-positive rates, empty rates, and bad timeout fail."""
     bad_resp = _mock_response({}, status_code=503)
     with patch("src.etl.requests.get", return_value=bad_resp):

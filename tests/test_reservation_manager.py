@@ -13,7 +13,7 @@ SCHEMA_PATH = (
 
 
 @pytest.fixture()
-def manager(tmp_path: Path) -> ReservationManager:
+def manager(tmp_path):
     """Create a temporary SQLite database with schema and minimal rows."""
     db_path = tmp_path / "test_voyagestay.db"
     conn = sqlite3.connect(db_path)
@@ -56,7 +56,7 @@ def manager(tmp_path: Path) -> ReservationManager:
     return ReservationManager(db_path=db_path)
 
 
-def test_date_validation_accepts_valid_dates() -> None:
+def test_date_validation_accepts_valid_dates():
     """Valid ISO dates with check_in < check_out are accepted."""
     mgr = ReservationManager()
     ci, co = mgr.validate_stay_dates("2026-04-10", "2026-04-15")
@@ -74,18 +74,14 @@ def test_date_validation_accepts_valid_dates() -> None:
         ("10-04-2026", "15-04-2026"),
     ],
 )
-def test_date_validation_rejects_invalid_dates(
-    check_in: str, check_out: str
-) -> None:
+def test_date_validation_rejects_invalid_dates(check_in, check_out):
     """Invalid formats, impossible calendar dates, or ci >= co fail."""
     mgr = ReservationManager()
     with pytest.raises(InvalidStayDatesError):
         mgr.validate_stay_dates(check_in, check_out)
 
 
-def test_maintenance_and_missing_room_rejected(
-    manager: ReservationManager,
-) -> None:
+def test_maintenance_and_missing_room_rejected(manager):
     """Bookings for Maintenance or non-existent rooms are rejected."""
     with pytest.raises(ValueError, match="Maintenance"):
         manager.create_reservation(1, 2, "2026-04-10", "2026-04-12")
@@ -94,7 +90,7 @@ def test_maintenance_and_missing_room_rejected(
         manager.create_reservation(1, 999, "2026-04-10", "2026-04-12")
 
 
-def test_overlap_and_same_day_turnover(manager: ReservationManager) -> None:
+def test_overlap_and_same_day_turnover(manager):
     """Overlapping stays fail; same-day checkout/check-in succeeds."""
     res1 = manager.create_reservation(1, 1, "2026-04-10", "2026-04-15")
     assert res1 > 0
@@ -107,9 +103,7 @@ def test_overlap_and_same_day_turnover(manager: ReservationManager) -> None:
     assert res2 > res1
 
 
-def test_cancelled_reservation_does_not_block_room(
-    manager: ReservationManager,
-) -> None:
+def test_cancelled_reservation_does_not_block_room(manager):
     """Cancelled reservations do not block overlapping dates."""
     res_id = manager.create_reservation(1, 1, "2026-05-01", "2026-05-05")
     manager.update_reservation(res_id, status="Cancelled")
@@ -118,7 +112,7 @@ def test_cancelled_reservation_does_not_block_room(
     assert new_id > res_id
 
 
-def test_crud_and_update_self_exclusion(manager: ReservationManager) -> None:
+def test_crud_and_update_self_exclusion(manager):
     """Create, read, update (without self-conflict), and delete work."""
     res_id = manager.create_reservation(1, 1, "2026-06-10", "2026-06-14", 2)
     record = manager.get_reservation_by_id(res_id)
@@ -145,9 +139,7 @@ def test_crud_and_update_self_exclusion(manager: ReservationManager) -> None:
     assert len(manager.get_all_reservations()) == 1
 
 
-def test_delete_restricted_when_payment_exists(
-    manager: ReservationManager,
-) -> None:
+def test_delete_restricted_when_payment_exists(manager):
     """Deleting a reservation with linked payments is blocked."""
     res_id = manager.create_reservation(1, 1, "2026-07-01", "2026-07-03")
     conn = sqlite3.connect(manager.db_path)
@@ -168,16 +160,14 @@ def test_delete_restricted_when_payment_exists(
         manager.delete_reservation(res_id)
 
 
-def test_reference_data_queries(manager: ReservationManager) -> None:
+def test_reference_data_queries(manager):
     """Reference data helpers return hotels, rooms, and guests."""
     assert len(manager.get_hotels()) == 1
     assert len(manager.get_rooms()) == 2
     assert len(manager.get_guests()) == 2
 
 
-def test_update_room_updates_nightly_rate(
-    manager: ReservationManager,
-) -> None:
+def test_update_room_updates_nightly_rate(manager):
     """Changing room updates nightly_rate_inr; same-room edits keep it."""
     conn = sqlite3.connect(manager.db_path)
     try:
@@ -213,9 +203,7 @@ def test_update_room_updates_nightly_rate(
     assert changed_room["nightly_rate_inr"] == 9000.0
 
 
-def test_invalid_reservation_ids_and_fk_enforcement(
-    manager: ReservationManager,
-) -> None:
+def test_invalid_reservation_ids_and_fk_enforcement(manager):
     """Missing reservation IDs fail cleanly and FK enforcement is active."""
     assert manager.get_reservation_by_id(999) is None
 
@@ -233,9 +221,7 @@ def test_invalid_reservation_ids_and_fk_enforcement(
     assert fk_enabled == 1
 
 
-def test_failed_update_leaves_reservation_unchanged(
-    manager: ReservationManager,
-) -> None:
+def test_failed_update_leaves_reservation_unchanged(manager):
     """Failed update rolls back and preserves original reservation fields."""
     res_id = manager.create_reservation(1, 1, "2026-09-01", "2026-09-04", 1)
     with pytest.raises(ValueError, match="exceeds room capacity"):

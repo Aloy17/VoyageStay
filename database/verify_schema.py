@@ -14,12 +14,7 @@ EXPECTED_TABLES = {
 }
 
 
-def _expect_integrity_error(
-    conn: sqlite3.Connection,
-    sql: str,
-    params: tuple,
-    label: str,
-) -> None:
+def _expect_integrity_error(conn, sql, params, label):
     """Execute SQL and raise AssertionError if it does not fail."""
     try:
         conn.execute(sql, params)
@@ -28,7 +23,7 @@ def _expect_integrity_error(
     raise AssertionError(f"Expected IntegrityError for: {label}")
 
 
-def _seed_minimal_parents(conn: sqlite3.Connection) -> tuple[int, int, int]:
+def _seed_minimal_parents(conn):
     """Insert minimal in-memory parent rows for constraint tests."""
     conn.execute(
         "INSERT INTO hotels "
@@ -79,7 +74,7 @@ def _seed_minimal_parents(conn: sqlite3.Connection) -> tuple[int, int, int]:
     return 1, int(usd_rate_id), int(eur_rate_id)
 
 
-def _run_constraint_tests(conn: sqlite3.Connection) -> None:
+def _run_constraint_tests(conn):
     """Verify calendar date checks and payment-currency consistency."""
     res_id, usd_rate_id, eur_rate_id = _seed_minimal_parents(conn)
 
@@ -149,7 +144,7 @@ def _run_constraint_tests(conn: sqlite3.Connection) -> None:
     )
 
 
-def verify_schema() -> bool:
+def verify_schema():
     """Load schema.sql into memory and verify tables and constraints."""
     schema_path = Path(__file__).resolve().parent / "schema.sql"
     if not schema_path.is_file():

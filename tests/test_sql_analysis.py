@@ -19,7 +19,7 @@ SCHEMA_PATH = (
 
 
 @pytest.fixture()
-def analysis_db(tmp_path: Path) -> tuple[Path, Path]:
+def analysis_db(tmp_path):
     """Create an isolated temp DB with multi-season and multi-payment data."""
     db_path = tmp_path / "test_analysis.db"
     csv_path = tmp_path / "seasonal_analysis.csv"
@@ -114,9 +114,7 @@ def analysis_db(tmp_path: Path) -> tuple[Path, Path]:
     return db_path, csv_path
 
 
-def test_sql_analysis_view_joins_ranking_and_running_total(
-    analysis_db: tuple[Path, Path],
-) -> None:
+def test_sql_analysis_view_joins_ranking_and_running_total(analysis_db):
     """Verify view, joins, CTE ranking, running total, and no double-count."""
     db_path, csv_path = analysis_db
     results = run_sql_analysis(db_path=db_path, csv_path=csv_path)
@@ -151,9 +149,7 @@ def test_sql_analysis_view_joins_ranking_and_running_total(
     assert results["running_rev"][-1][2] == 31000.0
 
 
-def test_index_creation_and_query_plan_improvement(
-    analysis_db: tuple[Path, Path],
-) -> None:
+def test_index_creation_and_query_plan_improvement(analysis_db):
     """Verify idx_payments_payment_date changes SCAN to USING INDEX."""
     db_path, _ = analysis_db
     queries = load_named_queries()
@@ -178,9 +174,7 @@ def test_index_creation_and_query_plan_improvement(
         conn.close()
 
 
-def test_cross_check_detects_mismatch(
-    analysis_db: tuple[Path, Path],
-) -> None:
+def test_cross_check_detects_mismatch(analysis_db):
     """Cross-check returns all_match=False if CSV disagrees with SQL view."""
     db_path, csv_path = analysis_db
     queries = load_named_queries()

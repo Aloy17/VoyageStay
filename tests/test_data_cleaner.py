@@ -36,12 +36,12 @@ SCHEMA_PATH = (
         (11, "Post-monsoon"),
     ],
 )
-def test_assign_season_all_months(month: int, expected: str) -> None:
+def test_assign_season_all_months(month, expected):
     """Every month maps to its project-specific season."""
     assert assign_season(month) == expected
 
 
-def test_clean_guests_normalizes_and_flags_duplicates() -> None:
+def test_clean_guests_normalizes_and_flags_duplicates():
     """Guest cleaning trims whitespace, normalizes country, flags dups."""
     df = pd.DataFrame(
         [
@@ -81,7 +81,7 @@ def test_clean_guests_normalizes_and_flags_duplicates() -> None:
     assert bool(cleaned.loc[2, "is_potential_duplicate"]) is False
 
 
-def test_clean_reservations_length_of_stay_and_overlaps() -> None:
+def test_clean_reservations_length_of_stay_and_overlaps():
     """Reservations keep 1 row each, compute stay length, flag overlaps."""
     hotels = pd.DataFrame(
         [
@@ -164,7 +164,7 @@ def test_clean_reservations_length_of_stay_and_overlaps() -> None:
     assert cleaned["is_overlapping"].tolist() == [True, True, False]
 
 
-def test_pipeline_end_to_end_on_temp_db(tmp_path: Path) -> None:
+def test_pipeline_end_to_end_on_temp_db(tmp_path):
     """Pipeline creates all 4 output files and preserves 1 row/reservation."""
     db_path = tmp_path / "temp.db"
     out_dir = tmp_path / "processed"
@@ -226,7 +226,7 @@ def test_pipeline_end_to_end_on_temp_db(tmp_path: Path) -> None:
     assert "Unexpected Missing Values" in report_text
 
 
-def test_clean_reservations_flags_invalid_dates() -> None:
+def test_clean_reservations_flags_invalid_dates():
     """Malformed or inverted reservation dates are flagged, not crashed."""
     hotels = pd.DataFrame(
         [{"hotel_id": 1, "hotel_code": "VS-1", "name": "Test",
@@ -260,7 +260,7 @@ def test_clean_reservations_flags_invalid_dates() -> None:
     assert pd.isna(cleaned.loc[0, "season"])
 
 
-def test_clean_payments_distinguishes_expected_and_unexpected_nulls() -> None:
+def test_clean_payments_distinguishes_expected_and_unexpected_nulls():
     """INR NULL exchange_rate_id is expected; FX NULL rate_id is flagged."""
     df = pd.DataFrame(
         [

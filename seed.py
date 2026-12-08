@@ -114,7 +114,7 @@ GUEST_COUNTRIES = [
 ]
 
 
-def get_season(month: int) -> str:
+def get_season(month):
     """Return the project-specific season name for a check-in month."""
     for season, months in SEASON_MONTHS.items():
         if month in months:
@@ -122,7 +122,7 @@ def get_season(month: int) -> str:
     raise ValueError(f"Invalid month: {month}")
 
 
-def database_has_records(conn: sqlite3.Connection) -> dict[str, int]:
+def database_has_records(conn):
     """Return existing row counts for any non-empty core table."""
     tables = (
         "hotels",
@@ -140,7 +140,7 @@ def database_has_records(conn: sqlite3.Connection) -> dict[str, int]:
     return counts
 
 
-def build_rooms(rng: random.Random) -> list[tuple]:
+def build_rooms(rng):
     """Generate 20 rooms per hotel (120 rooms total)."""
     rooms: list[tuple] = []
     for hotel_id in range(1, len(KOCHI_HOTELS) + 1):
@@ -164,7 +164,7 @@ def build_rooms(rng: random.Random) -> list[tuple]:
     return rooms
 
 
-def _make_id_number(rng: random.Random, id_type: str, seq: int) -> str:
+def _make_id_number(rng, id_type, seq):
     """Create a deterministic, unique-by-sequence government ID string."""
     if id_type == "Passport":
         return f"P{rng.randint(100000, 999999)}{seq:04d}"
@@ -175,7 +175,7 @@ def _make_id_number(rng: random.Random, id_type: str, seq: int) -> str:
     return f"VTR-{rng.randint(100, 999)}-{seq:05d}"
 
 
-def build_guests(fake: Faker, rng: random.Random) -> list[tuple]:
+def build_guests(fake, rng):
     """Generate unique guests plus intentional duplicates and dirty fields."""
     guests: list[tuple] = []
     used_emails: set[str] = set()
@@ -235,11 +235,7 @@ def build_guests(fake: Faker, rng: random.Random) -> list[tuple]:
     return guests
 
 
-def build_exchange_rates(
-    rng: random.Random,
-    start_date: date,
-    end_date: date,
-) -> tuple[list[tuple], dict[tuple[str, str], float]]:
+def build_exchange_rates(rng, start_date, end_date):
     """Generate daily exchange rates (INR per 1 foreign unit)."""
     rows: list[tuple] = []
     rate_lookup: dict[tuple[str, str], float] = {}
@@ -259,23 +255,12 @@ def build_exchange_rates(
     return rows, rate_lookup
 
 
-def _dates_overlap(
-    start_a: date,
-    end_a: date,
-    start_b: date,
-    end_b: date,
-) -> bool:
+def _dates_overlap(start_a, end_a, start_b, end_b):
     """Return True if two stays overlap (same-day turnover is allowed)."""
     return start_a < end_b and end_a > start_b
 
 
-def build_reservations(
-    rng: random.Random,
-    rooms: list[tuple],
-    guest_count: int,
-    start_date: date,
-    end_date: date,
-) -> list[tuple]:
+def build_reservations(rng, rooms, guest_count, start_date, end_date):
     """Generate 3,000 reservations across all seasons with some overlaps."""
     reservations: list[tuple] = []
     active_room_ids = [
@@ -366,11 +351,7 @@ def build_reservations(
     return reservations
 
 
-def build_payments(
-    rng: random.Random,
-    reservations: list[tuple],
-    rate_id_map: dict[tuple[str, str], tuple[int, float]],
-) -> list[tuple]:
+def build_payments(rng, reservations, rate_id_map):
     """Generate mixed-currency payments (single and split) for reservations."""
     payments: list[tuple] = []
     currencies = ("INR", "USD", "EUR", "GBP", "AED", "SGD")
@@ -445,7 +426,7 @@ def build_payments(
     return payments
 
 
-def print_report_and_verify(conn: sqlite3.Connection) -> bool:
+def print_report_and_verify(conn):
     """Print dataset counts, quality metrics, and integrity checks."""
     counts = {}
     for table in (
@@ -558,7 +539,7 @@ def print_report_and_verify(conn: sqlite3.Connection) -> bool:
     return checks_ok
 
 
-def seed_database() -> int:
+def seed_database():
     """Create and seed data/voyagestay.db inside a single transaction."""
     project_root = Path(__file__).resolve().parent
     schema_path = project_root / "database" / "schema.sql"
