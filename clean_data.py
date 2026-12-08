@@ -5,7 +5,7 @@ import sys
 from src.data_cleaner import run_cleaning_pipeline
 
 
-def main() -> int:
+def main():
     """Run the cleaning pipeline and print a concise summary."""
     result = run_cleaning_pipeline()
     guest_stats = result["guest_stats"]

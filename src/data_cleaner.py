@@ -34,35 +34,37 @@ COUNTRY_NORMALIZATION = {
 }
 
 
-def assign_season(month: int) -> str:
+def assign_season(month):
     """Return the project-specific season for a check-in month (1-12)."""
     if month not in SEASON_MAP:
         raise ValueError(f"Invalid month: {month}")
     return SEASON_MAP[month]
 
 
-def load_tables(db_path: Path) -> dict[str, pd.DataFrame]:
-    """Load core SQLite tables into Pandas DataFrames without modifying DB."""
+def _normalize_country(value):
+    """Standardize blank or abbreviated country values."""
+    text = str(value).strip()
+    if text in ("", "nan", "None"):
+        return pd.NA
+    return COUNTRY_NORMALIZATION.get(text.lower(), text)
+
+
+def load_tables(db_path):
+    """Load core SQLite tables into Pandas DataFrames."""
     if not db_path.is_file():
         raise FileNotFoundError(f"Database not found at {db_path}")
 
     conn = sqlite3.connect(db_path)
     try:
         tables = {}
-        for name in (
-            "hotels",
-            "rooms",
-            "guests",
-            "reservations",
-            "payments",
-        ):
+        for name in ("hotels", "rooms", "guests", "reservations", "payments"):
             tables[name] = pd.read_sql_query(f"SELECT * FROM {name};", conn)
         return tables
     finally:
         conn.close()
 
 
-def clean_guests(guests_df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+def clean_guests(guests_df):
     """Clean guest fields and flag potential duplicate guest groups."""
     df = guests_df.copy()
 
@@ -81,14 +83,9 @@ def clean_guests(guests_df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     df["phone"] = df["phone"].astype(str).str.strip()
     df.loc[df["phone"].isin(["", "N/A", "nan", "None"]), "phone"] = pd.NA
 
-    df["country"] = df["country"].astype(str).str.strip()
-    df.loc[df["country"].isin(["", "nan", "None"]), "country"] = pd.NA
-    non_null_country = df["country"].notna()
-    df.loc[non_null_country, "country"] = df.loc[
-        non_null_country, "country"
-    ].apply(lambda val: COUNTRY_NORMALIZATION.get(val.lower(), val))
-
+    df["country"] = df["country"].apply(_normalize_country)
     df["normalized_name"] = df["full_name"].str.lower()
+
     valid_phone = df["phone"].notna()
     df["is_potential_duplicate"] = False
     dup_mask = df.loc[valid_phone].duplicated(
@@ -114,53 +111,41 @@ def clean_guests(guests_df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     return df, stats
 
 
-def detect_overlapping_reservations(
-    res_df: pd.DataFrame,
-) -> tuple[set[int], list[tuple[int, int]]]:
+def detect_overlapping_reservations(res_df):
     """Find overlapping non-cancelled reservations for the same room."""
     active = res_df.loc[res_df["status"] != "Cancelled"].sort_values(
         by=["room_id", "check_in_dt", "check_out_dt", "reservation_id"]
     )
-    flagged_ids: set[int] = set()
-    overlap_pairs: list[tuple[int, int]] = []
+    flagged_ids = set()
+    overlap_pairs = []
 
     for _, group in active.groupby("room_id", sort=False):
-        rows = list(
-            zip(
-                group["reservation_id"].tolist(),
-                group["check_in_dt"].tolist(),
-                group["check_out_dt"].tolist(),
-            )
-        )
+        rows = list(group.itertuples(index=False))
         for i in range(len(rows)):
-            id_a, start_a, end_a = rows[i]
-            if pd.isna(start_a) or pd.isna(end_a):
+            first = rows[i]
+            if pd.isna(first.check_in_dt) or pd.isna(first.check_out_dt):
                 continue
             for j in range(i + 1, len(rows)):
-                id_b, start_b, end_b = rows[j]
-                if pd.isna(start_b) or pd.isna(end_b):
+                second = rows[j]
+                if pd.isna(second.check_in_dt) or pd.isna(second.check_out_dt):
                     continue
-                if start_b >= end_a:
+                if second.check_in_dt >= first.check_out_dt:
                     break
-                if start_a < end_b and end_a > start_b:
-                    flagged_ids.add(int(id_a))
-                    flagged_ids.add(int(id_b))
-                    pair = (
-                        min(int(id_a), int(id_b)),
-                        max(int(id_a), int(id_b)),
-                    )
-                    overlap_pairs.append(pair)
+                if (
+                    first.check_in_dt < second.check_out_dt
+                    and first.check_out_dt > second.check_in_dt
+                ):
+                    id_a = int(first.reservation_id)
+                    id_b = int(second.reservation_id)
+                    flagged_ids.add(id_a)
+                    flagged_ids.add(id_b)
+                    overlap_pairs.append((min(id_a, id_b), max(id_a, id_b)))
 
     return flagged_ids, overlap_pairs
 
 
-def clean_reservations(
-    res_df: pd.DataFrame,
-    guests_df: pd.DataFrame,
-    rooms_df: pd.DataFrame,
-    hotels_df: pd.DataFrame,
-) -> tuple[pd.DataFrame, dict]:
-    """Clean reservations, engineer features, merge dimensions, and flag."""
+def clean_reservations(res_df, guests_df, rooms_df, hotels_df):
+    """Clean reservations, add date/season features, and merge dimensions."""
     df = res_df.copy()
 
     key_cols = [
@@ -189,9 +174,7 @@ def clean_reservations(
 
     df["check_in_month"] = df["check_in_dt"].dt.month
     df["check_in_year"] = df["check_in_dt"].dt.year
-    df["season"] = df["check_in_month"].apply(
-        lambda m: assign_season(int(m)) if pd.notna(m) else pd.NA
-    )
+    df["season"] = df["check_in_month"].map(SEASON_MAP)
 
     flagged_ids, overlap_pairs = detect_overlapping_reservations(df)
     df["is_overlapping"] = df["reservation_id"].isin(flagged_ids)
@@ -231,47 +214,48 @@ def clean_reservations(
         .reset_index(drop=True)
     )
 
-    invalid_count = int((~merged["is_valid_record"]).sum())
-    maintenance_bookings = int((merged["room_status"] == "Maintenance").sum())
-
     stats = {
         "total_reservations": int(len(merged)),
         "missing_values": missing_counts,
-        "invalid_records": invalid_count,
-        "maintenance_room_bookings": maintenance_bookings,
+        "invalid_records": int((~merged["is_valid_record"]).sum()),
+        "maintenance_room_bookings": int(
+            (merged["room_status"] == "Maintenance").sum()
+        ),
         "overlapping_pairs": len(overlap_pairs),
         "overlapping_flagged_rows": int(merged["is_overlapping"].sum()),
     }
     return merged, stats
 
 
-def clean_payments(payments_df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+def clean_payments(payments_df):
     """Clean payment records while preserving original currency and amount."""
     df = payments_df.copy()
     df["payment_dt"] = pd.to_datetime(df["payment_date"], errors="coerce")
     if "transaction_ref" in df.columns:
         df["transaction_ref"] = df["transaction_ref"].replace("", pd.NA)
 
-    unexpected_missing = {
-        col: int(df[col].isna().sum())
-        for col in (
-            "reservation_id",
-            "payment_date",
-            "amount_original",
-            "currency_code",
-            "amount_inr",
-        )
-    }
+    unexpected_missing = {}
+    for col in (
+        "reservation_id",
+        "payment_date",
+        "amount_original",
+        "currency_code",
+        "amount_inr",
+    ):
+        unexpected_missing[col] = int(df[col].isna().sum())
+
+    fx_missing_rate = (
+        (df["currency_code"] != "INR") & df["exchange_rate_id"].isna()
+    )
     unexpected_missing["fx_missing_exchange_rate_id"] = int(
-        ((df["currency_code"] != "INR") & df["exchange_rate_id"].isna()).sum()
+        fx_missing_rate.sum()
     )
 
+    inr_null_rate = (
+        (df["currency_code"] == "INR") & df["exchange_rate_id"].isna()
+    )
     expected_nulls = {
-        "inr_null_exchange_rate_id": int(
-            (
-                (df["currency_code"] == "INR") & df["exchange_rate_id"].isna()
-            ).sum()
-        ),
+        "inr_null_exchange_rate_id": int(inr_null_rate.sum()),
         "optional_null_transaction_ref": int(
             df["transaction_ref"].isna().sum()
         ),
@@ -287,10 +271,7 @@ def clean_payments(payments_df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     return df.sort_values(by="payment_id").reset_index(drop=True), stats
 
 
-def compute_summaries(
-    reservations_df: pd.DataFrame,
-    payments_df: pd.DataFrame,
-) -> dict:
+def compute_summaries(reservations_df, payments_df):
     """Compute required Pandas aggregations and breakdowns."""
     seasonal = (
         reservations_df.groupby("season", as_index=False)
@@ -336,12 +317,7 @@ def compute_summaries(
     }
 
 
-def _format_quality_report(
-    guest_stats: dict,
-    res_stats: dict,
-    pay_stats: dict,
-    summaries: dict,
-) -> str:
+def _format_quality_report(guest_stats, res_stats, pay_stats, summaries):
     """Build a human-readable data quality report."""
     lines = [
         "VoyageStay Data Quality Report",
@@ -407,11 +383,8 @@ def _format_quality_report(
     return "\n".join(lines)
 
 
-def run_cleaning_pipeline(
-    db_path: Path | None = None,
-    output_dir: Path | None = None,
-) -> dict:
-    """Execute the full Pandas cleaning pipeline and write CSV/report files."""
+def run_cleaning_pipeline(db_path=None, output_dir=None):
+    """Execute the Pandas cleaning pipeline and write CSV/report files."""
     resolved_db = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
     resolved_out = (
         Path(output_dir) if output_dir is not None else DEFAULT_OUTPUT_DIR

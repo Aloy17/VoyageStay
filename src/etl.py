@@ -26,11 +26,10 @@ DEFAULT_TIMEOUT = 15
 FRANKFURTER_CURRENCIES = ("USD", "EUR", "GBP", "SGD")
 SUPPORTED_CURRENCIES = ("USD", "EUR", "GBP", "AED", "SGD")
 
-# Clearly isolated illustrative sample rates (INR per 1 unit of foreign
-# currency). AED is not published by Frankfurter/ECB; other rates are used
-# only when ALLOW_SAMPLE_RATES=true and live API data is unavailable.
-# Not suitable for real financial settlement.
-SAMPLE_RATES_INR_PER_UNIT: dict[str, Decimal] = {
+# Illustrative sample rates (INR per 1 unit of foreign currency).
+# AED is not published by Frankfurter/ECB; other rates are used only when
+# ALLOW_SAMPLE_RATES=true and live API data is unavailable.
+SAMPLE_RATES_INR_PER_UNIT = {
     "USD": Decimal("84.5000"),
     "EUR": Decimal("91.8000"),
     "GBP": Decimal("107.2000"),
@@ -43,7 +42,7 @@ class ExchangeRateError(RuntimeError):
     """Raised when exchange rates cannot be fetched or validated."""
 
 
-def configure_logging(log_path: Path | None = None) -> logging.Logger:
+def configure_logging(log_path=None):
     """Configure and return the VoyageStay ETL logger."""
     logger = logging.getLogger("voyagestay.etl")
     if logger.handlers:
@@ -63,7 +62,7 @@ def configure_logging(log_path: Path | None = None) -> logging.Logger:
     return logger
 
 
-def load_etl_config(env_path: Path | None = None) -> dict:
+def load_etl_config(env_path=None):
     """Load ETL configuration from .env and environment variables."""
     if env_path is not None:
         load_dotenv(dotenv_path=env_path, override=False)
@@ -91,7 +90,7 @@ def load_etl_config(env_path: Path | None = None) -> dict:
     }
 
 
-def _parse_positive_decimal(value: object, label: str) -> Decimal:
+def _parse_positive_decimal(value, label):
     """Parse a value into a strictly positive Decimal."""
     if isinstance(value, bool) or value is None:
         raise ExchangeRateError(f"Invalid rate value for {label}: {value!r}")
@@ -109,11 +108,11 @@ def _parse_positive_decimal(value: object, label: str) -> Decimal:
 
 
 def fetch_frankfurter_rates(
-    base_url: str,
-    timeout: int,
-    currencies: tuple[str, ...] = FRANKFURTER_CURRENCIES,
-    logger: logging.Logger | None = None,
-) -> tuple[str, dict[str, Decimal]]:
+    base_url,
+    timeout,
+    currencies=FRANKFURTER_CURRENCIES,
+    logger=None,
+):
     """Fetch latest rates from Frankfurter (base=INR) and invert them."""
     log = logger or configure_logging()
     target_currencies = [c for c in currencies if c != "INR"]
@@ -146,7 +145,7 @@ def fetch_frankfurter_rates(
     if not isinstance(rate_date, str) or not isinstance(rates_obj, dict):
         raise ExchangeRateError("Missing 'date' or 'rates' in API response.")
 
-    inr_per_unit_rates: dict[str, Decimal] = {}
+    inr_per_unit_rates = {}
     for curr in target_currencies:
         if curr not in rates_obj:
             continue
@@ -165,15 +164,11 @@ def fetch_frankfurter_rates(
     return rate_date, inr_per_unit_rates
 
 
-def get_exchange_rates(
-    config: dict,
-    rate_date_fallback: str | None = None,
-    logger: logging.Logger | None = None,
-) -> dict:
+def get_exchange_rates(config, rate_date_fallback=None, logger=None):
     """Obtain latest INR-per-unit rates from Frankfurter + AED fallback."""
     log = logger or configure_logging()
     allow_sample = config["allow_sample_rates"]
-    rates_out: list[tuple[str, str, Decimal, str]] = []
+    rates_out = []
     used_live = False
     used_sample = False
 
@@ -239,17 +234,13 @@ def get_exchange_rates(
     return {"mode": mode, "rates": rates_out}
 
 
-def persist_exchange_rates(
-    conn: sqlite3.Connection,
-    rates: list[tuple[str, str, Decimal, str]],
-    logger: logging.Logger | None = None,
-) -> tuple[dict[str, int], dict[str, tuple[int, Decimal]]]:
+def persist_exchange_rates(conn, rates, logger=None):
     """UPSERT rates safely without overwriting genuine API rates."""
     log = logger or configure_logging()
     inserted = 0
     updated = 0
     skipped = 0
-    fetched_rate_map: dict[str, tuple[int, Decimal]] = {}
+    fetched_rate_map = {}
 
     for currency_code, rate_date, inr_per_unit, new_source in rates:
         existing = conn.execute(
@@ -330,11 +321,7 @@ def persist_exchange_rates(
     return counts, fetched_rate_map
 
 
-def convert_payments(
-    conn: sqlite3.Connection,
-    fetched_rate_map: dict[str, tuple[int, Decimal]],
-    logger: logging.Logger | None = None,
-) -> dict[str, int]:
+def convert_payments(conn, fetched_rate_map, logger=None):
     """Convert foreign payments using the current ETL run's fetched rates."""
     log = logger or configure_logging()
     rows = conn.execute(
@@ -355,11 +342,6 @@ def convert_payments(
         existing_rate_id,
         raw_existing_inr,
     ) in rows:
-        amount_orig = Decimal(str(raw_amount_orig))
-        existing_inr = Decimal(str(raw_existing_inr)).quantize(
-            Decimal("0.01"), rounding=ROUND_HALF_UP
-        )
-
         if currency == "INR":
             inr_skipped += 1
             continue
@@ -373,6 +355,10 @@ def convert_payments(
             )
             continue
 
+        amount_orig = Decimal(str(raw_amount_orig))
+        existing_inr = Decimal(str(raw_existing_inr)).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
         rate_id, inr_per_unit = fetched_rate_map[currency]
         new_inr = (amount_orig * inr_per_unit).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -406,11 +392,7 @@ def convert_payments(
     }
 
 
-def run_etl_pipeline(
-    db_path: Path | None = None,
-    env_path: Path | None = None,
-    log_path: Path | None = None,
-) -> dict:
+def run_etl_pipeline(db_path=None, env_path=None, log_path=None):
     """Execute the latest-rate exchange-rate and payment conversion ETL."""
     logger = configure_logging(log_path=log_path)
     resolved_db = Path(db_path) if db_path is not None else DEFAULT_DB_PATH

@@ -1,13 +1,12 @@
 """CLI entry point for the VoyageStay exchange-rate and payment ETL."""
 
-from pathlib import Path
 import sqlite3
 import sys
 
 from src.etl import ExchangeRateError, run_etl_pipeline
 
 
-def main(db_path: Path | None = None) -> int:
+def main(db_path=None):
     """Run the ETL pipeline and print a concise execution summary."""
     try:
         summary = run_etl_pipeline(db_path=db_path)
