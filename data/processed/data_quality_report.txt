@@ -1,0 +1,39 @@
+VoyageStay Data Quality Report
+==============================
+
+1. Dataset Sizes
+   - Guests loaded: 1030
+   - Reservations loaded: 3000
+   - Payments loaded: 3221
+
+2. Missing Values Found
+   Unexpected Missing Values:
+   - Guest blank/N/A phones normalized to NA: 38
+   - Guest blank countries normalized to NA: 3
+   - Reservation key column nulls: {'booking_ref': 0, 'room_id': 0, 'guest_id': 0, 'check_in_date': 0, 'check_out_date': 0, 'num_guests': 0, 'nightly_rate_inr': 0, 'status': 0}
+   - Payment unexpected missing values: {'reservation_id': 0, 'payment_date': 0, 'amount_original': 0, 'currency_code': 0, 'amount_inr': 0, 'fx_missing_exchange_rate_id': 0}
+
+   Expected / Optional NULLs (Valid per Schema):
+   - Payment exchange_rate_id NULL for INR payments (no conversion needed): 2272
+   - Payment transaction_ref NULL (optional in schema, e.g., cash): 387
+
+3. Potential Duplicate Guest Groups
+   - Duplicate groups (normalized name + phone): 68
+   - Flagged guest rows: 136
+
+4. Overlapping & Invalid Reservations
+   - Overlapping non-cancelled pairs: 32
+   - Flagged reservation rows: 62
+   - Invalid reservation records: 0
+   - Bookings on Maintenance rooms: 0
+
+5. Cleaning Decisions & Reasons
+   - Guest names trimmed/title-cased and emails lowercased for consistent matching.
+   - Blank/N/A guest phones and blank countries converted to NA; country variants ('india', 'IND') mapped to 'India'.
+   - Potential duplicate guests flagged (is_potential_duplicate) rather than deleted to avoid merging distinct people sharing a contact number.
+   - Overlapping reservations flagged (is_overlapping) rather than silently deleted so all 3,000 reservations remain auditable.
+   - Payments are processed separately to preserve the one-row-per-reservation structure of the reservation dataset while retaining all individual payment records, original amounts, and currency codes.
+
+6. Summary Metrics
+   - Overall average length of stay: 3.31 nights
+   - Payment counts by currency: {'INR': 2272, 'USD': 339, 'EUR': 174, 'GBP': 160, 'AED': 160, 'SGD': 116}
