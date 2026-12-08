@@ -48,7 +48,7 @@ double-counting split payments.
 - **3NF SQLite Schema & Verification:** Six tables (`hotels`, `rooms`,
   `guests`, `reservations`, `payments`, `exchange_rates`) with `CHECK`,
   `UNIQUE`, and `ON DELETE RESTRICT` constraints.
-- **OOP Reservation CLI (`main.py` / `src/reservation_manager.py`):**
+- **OOP Reservation CLI (`main.py`):**
   Interactive menu supporting Create, Read, Update, and Delete operations,
   custom `InvalidStayDatesError`, `Active` room checks, and non-cancelled
   overlap prevention (allowing same-day checkout/check-in turnover).
@@ -106,12 +106,11 @@ VoyageStay/
 ├── reports/
 │   └── VoyageStay_Project_Report.pdf
 ├── src/
-│   ├── reservation_manager.py   # ReservationManager & InvalidStayDatesError
 │   ├── data_cleaner.py          # Pandas cleaning and feature engineering
 │   ├── etl.py                   # Frankfurter API integration & payment ETL
 │   └── sql_analysis.py          # SQL runner, EXPLAIN QUERY PLAN, cross-check
 ├── tests/                       # Pytest test suite (isolated temp DBs)
-├── main.py                      # Interactive reservation CLI
+├── main.py                      # ReservationManager, custom exception & CLI
 ├── seed.py                      # Reproducible synthetic data generator
 ├── clean_data.py                # Data-cleaning pipeline entry point
 ├── run_etl.py                   # Exchange-rate ETL entry point
