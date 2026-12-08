@@ -1,0 +1,1 @@
+"""VoyageStay automated test suite."""

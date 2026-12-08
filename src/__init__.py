@@ -1,0 +1,1 @@
+"""VoyageStay application source package."""
