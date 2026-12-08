@@ -14,15 +14,15 @@ DEFAULT_SEASONAL_CSV = (
 )
 
 
-def load_named_queries(sql_path: Path | None = None) -> dict[str, str]:
-    """Parse -- @name: <key> SQL blocks from database/analysis.sql."""
+def load_named_queries(sql_path=None):
+    """Read -- @name: <key> SQL blocks from database/analysis.sql."""
     resolved = Path(sql_path) if sql_path is not None else DEFAULT_ANALYSIS_SQL
     if not resolved.is_file():
         raise FileNotFoundError(f"SQL analysis file not found: {resolved}")
 
-    queries: dict[str, str] = {}
-    current_name: str | None = None
-    buffer: list[str] = []
+    queries = {}
+    current_name = None
+    buffer = []
 
     for line in resolved.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
@@ -40,21 +40,16 @@ def load_named_queries(sql_path: Path | None = None) -> dict[str, str]:
     return queries
 
 
-def explain_query_plan(
-    conn: sqlite3.Connection,
-    query: str,
-    params: tuple = (),
-) -> list[str]:
+def explain_query_plan(conn, query, params=()):
     """Return EXPLAIN QUERY PLAN detail lines for a parameterized query."""
     rows = conn.execute(f"EXPLAIN QUERY PLAN {query}", params).fetchall()
-    return [str(row[-1]) for row in rows]
+    plan_lines = []
+    for row in rows:
+        plan_lines.append(str(row[-1]))
+    return plan_lines
 
 
-def cross_check_seasonal_analysis(
-    conn: sqlite3.Connection,
-    csv_path: Path | None = None,
-    tolerance: float = 0.01,
-) -> dict:
+def cross_check_seasonal_analysis(conn, csv_path=None, tolerance=0.01):
     """Compare SQL seasonal_stay_analysis view against Pandas CSV output."""
     resolved_csv = (
         Path(csv_path) if csv_path is not None else DEFAULT_SEASONAL_CSV
@@ -68,22 +63,21 @@ def cross_check_seasonal_analysis(
         "SELECT season, reservation_count, avg_length_of_stay "
         "FROM seasonal_stay_analysis;"
     ).fetchall()
-    sql_map = {
-        str(season): (int(count), float(avg_stay))
-        for season, count, avg_stay in sql_rows
-    }
+    sql_map = {}
+    for season, count, avg_stay in sql_rows:
+        sql_map[str(season)] = (int(count), float(avg_stay))
 
     pandas_df = pd.read_csv(resolved_csv)
-    pandas_map = {
-        str(row["season"]): (
+    pandas_map = {}
+    for _, row in pandas_df.iterrows():
+        season_name = str(row["season"])
+        pandas_map[season_name] = (
             int(row["reservation_count"]),
             float(row["avg_length_of_stay"]),
         )
-        for _, row in pandas_df.iterrows()
-    }
 
     all_seasons = sorted(set(sql_map.keys()) | set(pandas_map.keys()))
-    comparisons: list[dict] = []
+    comparisons = []
     all_match = len(all_seasons) == 4
 
     for season in all_seasons:
@@ -123,11 +117,7 @@ def cross_check_seasonal_analysis(
     return {"all_match": all_match, "comparisons": comparisons}
 
 
-def run_sql_analysis(
-    db_path: Path | None = None,
-    sql_path: Path | None = None,
-    csv_path: Path | None = None,
-) -> dict:
+def run_sql_analysis(db_path=None, sql_path=None, csv_path=None):
     """Execute analytical SQL, index optimization, and seasonal cross-check."""
     resolved_db = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
     if not resolved_db.is_file():
@@ -189,7 +179,7 @@ def run_sql_analysis(
         conn.close()
 
 
-def print_analysis_report(results: dict) -> None:
+def print_analysis_report(results):
     """Print SQL analysis results, query plans, and Pandas cross-check."""
     print("=== VoyageStay SQL Analysis ===")
 
@@ -207,7 +197,7 @@ def print_analysis_report(results: dict) -> None:
             f"Active: {active_r:4d} | Revenue: INR {rev_inr:,.2f}"
         )
 
-    print("\n3. Payment Revenue by Currency (Non-Refunded):")
+    print("\n3. Payment Revenue by Currency (Completed Payments Only):")
     for curr, cnt, orig_sum, inr_sum in results["currency_rev"]:
         print(
             f"   {curr}: {cnt:4d} payments | Orig: {orig_sum:14,.2f} | "
