@@ -1,0 +1,21 @@
+# Environment variables
+.env
+
+# Virtual environment
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Generated SQLite database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Generated log files
+*.log
+
+# macOS system files
+.DS_Store
