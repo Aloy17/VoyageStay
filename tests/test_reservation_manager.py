@@ -5,7 +5,7 @@ import sqlite3
 
 import pytest
 
-from src.reservation_manager import InvalidStayDatesError, ReservationManager
+from main import InvalidStayDatesError, ReservationManager
 
 SCHEMA_PATH = (
     Path(__file__).resolve().parent.parent / "database" / "schema.sql"
@@ -58,7 +58,8 @@ def manager(tmp_path: Path) -> ReservationManager:
 
 def test_date_validation_accepts_valid_dates() -> None:
     """Valid ISO dates with check_in < check_out are accepted."""
-    ci, co = ReservationManager.validate_stay_dates("2026-04-10", "2026-04-15")
+    mgr = ReservationManager()
+    ci, co = mgr.validate_stay_dates("2026-04-10", "2026-04-15")
     assert ci.isoformat() == "2026-04-10"
     assert co.isoformat() == "2026-04-15"
 
@@ -77,8 +78,9 @@ def test_date_validation_rejects_invalid_dates(
     check_in: str, check_out: str
 ) -> None:
     """Invalid formats, impossible calendar dates, or ci >= co fail."""
+    mgr = ReservationManager()
     with pytest.raises(InvalidStayDatesError):
-        ReservationManager.validate_stay_dates(check_in, check_out)
+        mgr.validate_stay_dates(check_in, check_out)
 
 
 def test_maintenance_and_missing_room_rejected(
