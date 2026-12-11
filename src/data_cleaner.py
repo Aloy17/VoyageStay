@@ -1,33 +1,16 @@
 """Pandas data cleaning and transformation pipeline for VoyageStay."""
 
-import logging
 from pathlib import Path
 import sqlite3
 
 import pandas as pd
 
+from src.log_utils import get_logger
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "voyagestay.db"
 DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "data" / "processed"
 DEFAULT_LOG_PATH = PROJECT_ROOT / "logs" / "voyagestay.log"
-
-
-def configure_logging(log_path=None):
-    """Configure and return the VoyageStay data-cleaning logger."""
-    logger = logging.getLogger("voyagestay.cleaner")
-    if logger.handlers:
-        return logger
-
-    logger.setLevel(logging.INFO)
-    formatter = logging.Formatter(
-        "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
-    )
-    resolved_log = Path(log_path) if log_path is not None else DEFAULT_LOG_PATH
-    resolved_log.parent.mkdir(parents=True, exist_ok=True)
-    file_handler = logging.FileHandler(resolved_log, encoding="utf-8")
-    file_handler.setFormatter(formatter)
-    logger.addHandler(file_handler)
-    return logger
 
 
 SEASON_MAP = {
@@ -89,9 +72,6 @@ def clean_guests(guests_df):
     """Clean guest fields and flag potential duplicate guest groups."""
     df = guests_df.copy()
 
-    raw_blank_phones = int(df["phone"].isin(["", "N/A"]).sum())
-    raw_blank_countries = int((df["country"].str.strip() == "").sum())
-
     df["full_name"] = (
         df["full_name"]
         .astype(str)
@@ -123,9 +103,7 @@ def clean_guests(guests_df):
     stats = {
         "total_guests": int(len(df)),
         "missing_or_blank_phones": int(df["phone"].isna().sum()),
-        "raw_blank_or_na_phones": raw_blank_phones,
         "missing_or_blank_countries": int(df["country"].isna().sum()),
-        "raw_blank_countries": raw_blank_countries,
         "potential_duplicate_groups": dup_groups,
         "potential_duplicate_rows": int(df["is_potential_duplicate"].sum()),
     }
@@ -412,7 +390,10 @@ def _format_quality_report(guest_stats, res_stats, pay_stats, summaries):
 
 def run_cleaning_pipeline(db_path=None, output_dir=None, log_path=None):
     """Execute the Pandas cleaning pipeline and write CSV/report files."""
-    logger = configure_logging(log_path=log_path)
+    resolved_log = (
+        Path(log_path) if log_path is not None else DEFAULT_LOG_PATH
+    )
+    logger = get_logger("voyagestay.cleaner", resolved_log)
     resolved_db = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
     resolved_out = (
         Path(output_dir) if output_dir is not None else DEFAULT_OUTPUT_DIR

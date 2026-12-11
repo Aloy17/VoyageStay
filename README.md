@@ -108,6 +108,7 @@ VoyageStay/
 │   ├── VoyageStay_Project_Report.pdf
 │   └── test_results.txt
 ├── src/
+│   ├── log_utils.py             # Shared logging configuration helper
 │   ├── reservation_manager.py   # ReservationManager & InvalidStayDatesError
 │   ├── data_cleaner.py          # Pandas cleaning and feature engineering
 │   ├── etl.py                   # Frankfurter API integration & payment ETL

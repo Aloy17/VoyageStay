@@ -78,7 +78,24 @@ def _run_constraint_tests(conn):
     """Verify calendar date checks and payment-currency consistency."""
     res_id, usd_rate_id, eur_rate_id = _seed_minimal_parents(conn)
 
-    # 1. Invalid calendar dates must be rejected
+    # 1. Valid ISO date must be accepted
+    conn.execute(
+        "INSERT INTO reservations "
+        "(booking_ref, room_id, guest_id, check_in_date, check_out_date, "
+        "num_guests, nightly_rate_inr) "
+        "VALUES ('BK-OK-1', 1, 1, '2026-04-01', '2026-04-03', 1, 5000.0);"
+    )
+
+    # 2. Invalid calendar dates, unpadded dates, and bad strings must fail
+    _expect_integrity_error(
+        conn,
+        "INSERT INTO reservations "
+        "(booking_ref, room_id, guest_id, check_in_date, check_out_date, "
+        "num_guests, nightly_rate_inr) "
+        "VALUES ('BK-BAD-0', 1, 1, ?, '2026-04-05', 1, 5000.0);",
+        ("2026-4-1",),
+        "reservations.check_in_date = 2026-4-1 (unpadded)",
+    )
     _expect_integrity_error(
         conn,
         "INSERT INTO reservations "
@@ -112,6 +129,22 @@ def _run_constraint_tests(conn):
         "VALUES (?, NULL, ?, 1000.0, 'INR', 1000.0, 'UPI');",
         (res_id, "2026-04-31"),
         "payments.payment_date = 2026-04-31",
+    )
+    _expect_integrity_error(
+        conn,
+        "INSERT INTO payments "
+        "(reservation_id, exchange_rate_id, payment_date, amount_original, "
+        "currency_code, amount_inr, payment_method) "
+        "VALUES (?, NULL, ?, 1000.0, 'INR', 1000.0, 'UPI');",
+        (res_id, "invalid-date"),
+        "payments.payment_date = invalid-date",
+    )
+    _expect_integrity_error(
+        conn,
+        "INSERT INTO exchange_rates (currency_code, rate_date, inr_per_unit) "
+        "VALUES ('GBP', ?, 105.0);",
+        ("",),
+        "exchange_rates.rate_date = empty string",
     )
 
     # 2. USD payment referencing EUR exchange rate must be rejected

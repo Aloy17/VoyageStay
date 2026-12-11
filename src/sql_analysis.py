@@ -76,40 +76,34 @@ def cross_check_seasonal_analysis(conn, csv_path=None, tolerance=0.01):
             float(row["avg_length_of_stay"]),
         )
 
-    all_seasons = sorted(set(sql_map.keys()) | set(pandas_map.keys()))
+    expected_seasons = ("Winter", "Summer", "Monsoon", "Post-monsoon")
     comparisons = []
-    all_match = len(all_seasons) == 4
+    all_match = True
 
-    for season in all_seasons:
+    for season in expected_seasons:
         sql_vals = sql_map.get(season)
         pd_vals = pandas_map.get(season)
-        if sql_vals is None or pd_vals is None:
-            all_match = False
-            comparisons.append(
-                {
-                    "season": season,
-                    "sql_count": sql_vals[0] if sql_vals else None,
-                    "pandas_count": pd_vals[0] if pd_vals else None,
-                    "sql_avg": sql_vals[1] if sql_vals else None,
-                    "pandas_avg": pd_vals[1] if pd_vals else None,
-                    "match": False,
-                }
-            )
-            continue
+        sql_count = sql_vals[0] if sql_vals is not None else None
+        sql_avg = sql_vals[1] if sql_vals is not None else None
+        pandas_count = pd_vals[0] if pd_vals is not None else None
+        pandas_avg = pd_vals[1] if pd_vals is not None else None
 
-        count_ok = sql_vals[0] == pd_vals[0]
-        avg_ok = abs(sql_vals[1] - pd_vals[1]) <= tolerance
-        row_match = count_ok and avg_ok
+        row_match = (
+            sql_vals is not None
+            and pd_vals is not None
+            and sql_count == pandas_count
+            and abs(sql_avg - pandas_avg) <= tolerance
+        )
         if not row_match:
             all_match = False
 
         comparisons.append(
             {
                 "season": season,
-                "sql_count": sql_vals[0],
-                "pandas_count": pd_vals[0],
-                "sql_avg": sql_vals[1],
-                "pandas_avg": pd_vals[1],
+                "sql_count": sql_count,
+                "pandas_count": pandas_count,
+                "sql_avg": sql_avg,
+                "pandas_avg": pandas_avg,
                 "match": row_match,
             }
         )

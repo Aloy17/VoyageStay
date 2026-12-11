@@ -64,14 +64,8 @@ CREATE TABLE IF NOT EXISTS reservations (
     booking_ref TEXT NOT NULL UNIQUE,
     room_id INTEGER NOT NULL,
     guest_id INTEGER NOT NULL,
-    check_in_date TEXT NOT NULL CHECK (
-        check_in_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-        AND date(check_in_date) IS check_in_date
-    ),
-    check_out_date TEXT NOT NULL CHECK (
-        check_out_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-        AND date(check_out_date) IS check_out_date
-    ),
+    check_in_date TEXT NOT NULL CHECK (date(check_in_date) IS check_in_date),
+    check_out_date TEXT NOT NULL CHECK (date(check_out_date) IS check_out_date),
     num_guests INTEGER NOT NULL CHECK (num_guests > 0),
     nightly_rate_inr REAL NOT NULL CHECK (nightly_rate_inr > 0),
     status TEXT NOT NULL DEFAULT 'Confirmed' CHECK (
@@ -101,10 +95,7 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
         AND currency_code = upper(currency_code)
         AND currency_code != 'INR'
     ),
-    rate_date TEXT NOT NULL CHECK (
-        rate_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-        AND date(rate_date) IS rate_date
-    ),
+    rate_date TEXT NOT NULL CHECK (date(rate_date) IS rate_date),
     inr_per_unit REAL NOT NULL CHECK (inr_per_unit > 0),
     source TEXT NOT NULL DEFAULT 'Frankfurter API',
     fetched_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -123,10 +114,7 @@ CREATE TABLE IF NOT EXISTS payments (
     payment_id INTEGER PRIMARY KEY AUTOINCREMENT,
     reservation_id INTEGER NOT NULL,
     exchange_rate_id INTEGER,
-    payment_date TEXT NOT NULL CHECK (
-        payment_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-        AND date(payment_date) IS payment_date
-    ),
+    payment_date TEXT NOT NULL CHECK (date(payment_date) IS payment_date),
     amount_original REAL NOT NULL CHECK (amount_original > 0),
     currency_code TEXT NOT NULL CHECK (
         length(currency_code) = 3

@@ -1,11 +1,12 @@
 """Reservation management logic for the VoyageStay application."""
 
 from datetime import date
-import logging
 from pathlib import Path
 import re
 import sqlite3
 import uuid
+
+from src.log_utils import get_logger
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ISO_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -13,23 +14,17 @@ VALID_STATUSES = ("Confirmed", "CheckedIn", "CheckedOut", "Cancelled")
 DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "voyagestay.db"
 DEFAULT_LOG_PATH = PROJECT_ROOT / "logs" / "voyagestay.log"
 
-
-def configure_logging(log_path=None):
-    """Configure and return the VoyageStay reservation logger."""
-    logger = logging.getLogger("voyagestay.reservations")
-    if logger.handlers:
-        return logger
-
-    logger.setLevel(logging.INFO)
-    formatter = logging.Formatter(
-        "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
-    )
-    resolved_log = Path(log_path) if log_path is not None else DEFAULT_LOG_PATH
-    resolved_log.parent.mkdir(parents=True, exist_ok=True)
-    file_handler = logging.FileHandler(resolved_log, encoding="utf-8")
-    file_handler.setFormatter(formatter)
-    logger.addHandler(file_handler)
-    return logger
+RESERVATION_SELECT = (
+    "SELECT r.reservation_id, r.booking_ref, r.guest_id, "
+    "g.full_name AS guest_name, h.name AS hotel_name, "
+    "r.room_id, rm.room_number, r.check_in_date, "
+    "r.check_out_date, r.num_guests, r.nightly_rate_inr, "
+    "r.status "
+    "FROM reservations r "
+    "JOIN guests g ON r.guest_id = g.guest_id "
+    "JOIN rooms rm ON r.room_id = rm.room_id "
+    "JOIN hotels h ON rm.hotel_id = h.hotel_id"
+)
 
 
 class InvalidStayDatesError(ValueError):
@@ -44,7 +39,10 @@ class ReservationManager:
             self.db_path = DEFAULT_DB_PATH
         else:
             self.db_path = Path(db_path)
-        self.logger = configure_logging(log_path=log_path)
+        resolved_log = (
+            Path(log_path) if log_path is not None else DEFAULT_LOG_PATH
+        )
+        self.logger = get_logger("voyagestay.reservations", resolved_log)
 
     def _get_connection(self):
         conn = sqlite3.connect(self.db_path)
@@ -200,18 +198,7 @@ class ReservationManager:
         """Return reservations joined with guest, room, and hotel details."""
         conn = self._get_connection()
         try:
-            sql = (
-                "SELECT r.reservation_id, r.booking_ref, r.guest_id, "
-                "g.full_name AS guest_name, h.name AS hotel_name, "
-                "r.room_id, rm.room_number, r.check_in_date, "
-                "r.check_out_date, r.num_guests, r.nightly_rate_inr, "
-                "r.status "
-                "FROM reservations r "
-                "JOIN guests g ON r.guest_id = g.guest_id "
-                "JOIN rooms rm ON r.room_id = rm.room_id "
-                "JOIN hotels h ON rm.hotel_id = h.hotel_id "
-                "ORDER BY r.reservation_id DESC"
-            )
+            sql = f"{RESERVATION_SELECT} ORDER BY r.reservation_id DESC"
             if limit is not None:
                 rows = conn.execute(sql + " LIMIT ?;", (limit,)).fetchall()
             else:
@@ -225,16 +212,7 @@ class ReservationManager:
         conn = self._get_connection()
         try:
             row = conn.execute(
-                "SELECT r.reservation_id, r.booking_ref, r.guest_id, "
-                "g.full_name AS guest_name, h.name AS hotel_name, "
-                "r.room_id, rm.room_number, r.check_in_date, "
-                "r.check_out_date, r.num_guests, r.nightly_rate_inr, "
-                "r.status "
-                "FROM reservations r "
-                "JOIN guests g ON r.guest_id = g.guest_id "
-                "JOIN rooms rm ON r.room_id = rm.room_id "
-                "JOIN hotels h ON rm.hotel_id = h.hotel_id "
-                "WHERE r.reservation_id = ?;",
+                f"{RESERVATION_SELECT} WHERE r.reservation_id = ?;",
                 (reservation_id,),
             ).fetchone()
             if row is None:

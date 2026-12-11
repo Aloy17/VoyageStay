@@ -9,13 +9,14 @@ currency conversion.
 
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-import logging
 import os
 from pathlib import Path
 import sqlite3
 
 from dotenv import load_dotenv
 import requests
+
+from src.log_utils import get_logger
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "voyagestay.db"
@@ -44,22 +45,8 @@ class ExchangeRateError(RuntimeError):
 
 def configure_logging(log_path=None):
     """Configure and return the VoyageStay ETL logger."""
-    logger = logging.getLogger("voyagestay.etl")
-    if logger.handlers:
-        return logger
-
-    logger.setLevel(logging.INFO)
-    formatter = logging.Formatter(
-        "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
-    )
-
     resolved_log = Path(log_path) if log_path is not None else DEFAULT_LOG_PATH
-    resolved_log.parent.mkdir(parents=True, exist_ok=True)
-    file_handler = logging.FileHandler(resolved_log, encoding="utf-8")
-    file_handler.setFormatter(formatter)
-    logger.addHandler(file_handler)
-
-    return logger
+    return get_logger("voyagestay.etl", resolved_log)
 
 
 def load_etl_config(env_path=None):
@@ -168,9 +155,6 @@ def get_exchange_rates(config, rate_date_fallback=None, logger=None):
     """Obtain latest INR-per-unit rates from Frankfurter + AED fallback."""
     log = logger or configure_logging()
     allow_sample = config["allow_sample_rates"]
-    rates_out = []
-    used_live = False
-    used_sample = False
 
     try:
         api_date, live_rates = fetch_frankfurter_rates(
@@ -179,37 +163,10 @@ def get_exchange_rates(config, rate_date_fallback=None, logger=None):
             currencies=FRANKFURTER_CURRENCIES,
             logger=log,
         )
-        used_live = True
-        for curr in SUPPORTED_CURRENCIES:
-            if curr in live_rates:
-                rates_out.append(
-                    (curr, api_date, live_rates[curr], "Frankfurter API")
-                )
-            elif allow_sample and curr in SAMPLE_RATES_INR_PER_UNIT:
-                used_sample = True
-                log.warning(
-                    "Currency %s not provided by Frankfurter; using "
-                    "illustrative Sample Fallback rate.",
-                    curr,
-                )
-                rates_out.append(
-                    (
-                        curr,
-                        api_date,
-                        SAMPLE_RATES_INR_PER_UNIT[curr],
-                        "Sample Fallback",
-                    )
-                )
-            else:
-                raise ExchangeRateError(
-                    f"Missing exchange rate for {curr} and sample fallback "
-                    "is disabled."
-                )
     except ExchangeRateError as exc:
         if not allow_sample:
             log.error("Exchange rate retrieval failed: %s", exc)
             raise
-        used_sample = True
         fallback_date = (
             rate_date_fallback
             if rate_date_fallback is not None
@@ -219,18 +176,41 @@ def get_exchange_rates(config, rate_date_fallback=None, logger=None):
             "Using illustrative sample exchange rates because API failed: %s",
             exc,
         )
-        for curr, rate_val in SAMPLE_RATES_INR_PER_UNIT.items():
+        sample_rates = [
+            (curr, fallback_date, rate_val, "Sample Fallback")
+            for curr, rate_val in SAMPLE_RATES_INR_PER_UNIT.items()
+        ]
+        return {"mode": "sample_fallback", "rates": sample_rates}
+
+    rates_out = []
+    used_sample = False
+    for curr in SUPPORTED_CURRENCIES:
+        if curr in live_rates:
             rates_out.append(
-                (curr, fallback_date, rate_val, "Sample Fallback")
+                (curr, api_date, live_rates[curr], "Frankfurter API")
+            )
+        elif allow_sample and curr in SAMPLE_RATES_INR_PER_UNIT:
+            used_sample = True
+            log.warning(
+                "Currency %s not provided by Frankfurter; using "
+                "illustrative Sample Fallback rate.",
+                curr,
+            )
+            rates_out.append(
+                (
+                    curr,
+                    api_date,
+                    SAMPLE_RATES_INR_PER_UNIT[curr],
+                    "Sample Fallback",
+                )
+            )
+        else:
+            raise ExchangeRateError(
+                f"Missing exchange rate for {curr} and sample fallback "
+                "is disabled."
             )
 
-    if used_live and used_sample:
-        mode = "live_with_sample_fallback"
-    elif used_live:
-        mode = "live_api"
-    else:
-        mode = "sample_fallback"
-
+    mode = "live_with_sample_fallback" if used_sample else "live_api"
     return {"mode": mode, "rates": rates_out}
 
 

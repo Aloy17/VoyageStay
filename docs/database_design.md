@@ -83,7 +83,7 @@ Separating the six entities eliminates this duplication so each fact is stored i
 
 ## 6. Room Availability & Overlap Handling
 
-- Reservation dates (`check_in_date`, `check_out_date`), `exchange_rates.rate_date`, and `payments.payment_date` are stored as ISO-8601 `TEXT` (`YYYY-MM-DD`) and validated with both `GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'` and `date(col) IS col`, so impossible calendar dates (such as `2026-02-30` or `2026-13-01`) are rejected at the database level.
+- Reservation dates (`check_in_date`, `check_out_date`), `exchange_rates.rate_date`, and `payments.payment_date` are stored as ISO-8601 `TEXT` (`YYYY-MM-DD`) and validated with `date(col) IS col`, so non-ISO strings (such as `'2026-4-1'`) and impossible calendar dates (such as `'2026-02-30'` or `'2026-13-01'`) are rejected at the database level.
 - `CHECK (check_out_date > check_in_date)` guarantees every stay is at least one night.
 - Two active reservations for the same `room_id` do **not** overlap when the earlier reservation's `check_out_date` equals the later reservation's `check_in_date` (same-day checkout/check-in turnover).
 - Overlap validation (`new_check_in < existing_check_out AND new_check_out > existing_check_in` for non-cancelled reservations) will be implemented in Python rather than complex SQLite triggers, supported by `idx_reservations_room_dates`.
