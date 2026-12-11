@@ -1,5 +1,6 @@
 """Pandas data cleaning and transformation pipeline for VoyageStay."""
 
+import logging
 from pathlib import Path
 import sqlite3
 
@@ -8,6 +9,26 @@ import pandas as pd
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "voyagestay.db"
 DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "data" / "processed"
+DEFAULT_LOG_PATH = PROJECT_ROOT / "logs" / "voyagestay.log"
+
+
+def configure_logging(log_path=None):
+    """Configure and return the VoyageStay data-cleaning logger."""
+    logger = logging.getLogger("voyagestay.cleaner")
+    if logger.handlers:
+        return logger
+
+    logger.setLevel(logging.INFO)
+    formatter = logging.Formatter(
+        "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    )
+    resolved_log = Path(log_path) if log_path is not None else DEFAULT_LOG_PATH
+    resolved_log.parent.mkdir(parents=True, exist_ok=True)
+    file_handler = logging.FileHandler(resolved_log, encoding="utf-8")
+    file_handler.setFormatter(formatter)
+    logger.addHandler(file_handler)
+    return logger
+
 
 SEASON_MAP = {
     12: "Winter",
@@ -160,8 +181,12 @@ def clean_reservations(res_df, guests_df, rooms_df, hotels_df):
     ]
     missing_counts = {col: int(df[col].isna().sum()) for col in key_cols}
 
-    df["check_in_dt"] = pd.to_datetime(df["check_in_date"], errors="coerce")
-    df["check_out_dt"] = pd.to_datetime(df["check_out_date"], errors="coerce")
+    df["check_in_dt"] = pd.to_datetime(
+        df["check_in_date"], format="%Y-%m-%d", errors="coerce"
+    )
+    df["check_out_dt"] = pd.to_datetime(
+        df["check_out_date"], format="%Y-%m-%d", errors="coerce"
+    )
     df["length_of_stay"] = (df["check_out_dt"] - df["check_in_dt"]).dt.days
 
     df["is_valid_record"] = (
@@ -230,7 +255,9 @@ def clean_reservations(res_df, guests_df, rooms_df, hotels_df):
 def clean_payments(payments_df):
     """Clean payment records while preserving original currency and amount."""
     df = payments_df.copy()
-    df["payment_dt"] = pd.to_datetime(df["payment_date"], errors="coerce")
+    df["payment_dt"] = pd.to_datetime(
+        df["payment_date"], format="%Y-%m-%d", errors="coerce"
+    )
     if "transaction_ref" in df.columns:
         df["transaction_ref"] = df["transaction_ref"].replace("", pd.NA)
 
@@ -383,24 +410,51 @@ def _format_quality_report(guest_stats, res_stats, pay_stats, summaries):
     return "\n".join(lines)
 
 
-def run_cleaning_pipeline(db_path=None, output_dir=None):
+def run_cleaning_pipeline(db_path=None, output_dir=None, log_path=None):
     """Execute the Pandas cleaning pipeline and write CSV/report files."""
+    logger = configure_logging(log_path=log_path)
     resolved_db = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
     resolved_out = (
         Path(output_dir) if output_dir is not None else DEFAULT_OUTPUT_DIR
     )
     resolved_out.mkdir(parents=True, exist_ok=True)
 
-    tables = load_tables(resolved_db)
-    cleaned_guests, guest_stats = clean_guests(tables["guests"])
-    cleaned_reservations, res_stats = clean_reservations(
-        tables["reservations"],
-        cleaned_guests,
-        tables["rooms"],
-        tables["hotels"],
-    )
-    cleaned_payments, pay_stats = clean_payments(tables["payments"])
-    summaries = compute_summaries(cleaned_reservations, cleaned_payments)
+    logger.info("Starting data cleaning pipeline for %s.", resolved_db)
+    try:
+        tables = load_tables(resolved_db)
+        cleaned_guests, guest_stats = clean_guests(tables["guests"])
+        cleaned_reservations, res_stats = clean_reservations(
+            tables["reservations"],
+            cleaned_guests,
+            tables["rooms"],
+            tables["hotels"],
+        )
+        cleaned_payments, pay_stats = clean_payments(tables["payments"])
+        summaries = compute_summaries(cleaned_reservations, cleaned_payments)
+    except (FileNotFoundError, sqlite3.Error, KeyError, ValueError) as exc:
+        logger.error("Data cleaning pipeline failed: %s", exc)
+        raise
+
+    if guest_stats["potential_duplicate_groups"] > 0:
+        logger.warning(
+            "Detected %d potential duplicate guest groups.",
+            guest_stats["potential_duplicate_groups"],
+        )
+    if res_stats["overlapping_pairs"] > 0:
+        logger.warning(
+            "Detected %d overlapping non-cancelled reservation pairs.",
+            res_stats["overlapping_pairs"],
+        )
+    if res_stats["invalid_records"] > 0:
+        logger.warning(
+            "Flagged %d invalid reservation records.",
+            res_stats["invalid_records"],
+        )
+    if pay_stats["invalid_payment_dates"] > 0:
+        logger.warning(
+            "Found %d payments with invalid payment_date.",
+            pay_stats["invalid_payment_dates"],
+        )
 
     cleaned_reservations.to_csv(
         resolved_out / "cleaned_reservations.csv", index=False
@@ -417,6 +471,12 @@ def run_cleaning_pipeline(db_path=None, output_dir=None):
     )
     (resolved_out / "data_quality_report.txt").write_text(
         report_text, encoding="utf-8"
+    )
+    logger.info(
+        "Data cleaning completed: %d reservations, %d payments, %d guests.",
+        res_stats["total_reservations"],
+        pay_stats["total_payments"],
+        guest_stats["total_guests"],
     )
 
     return {

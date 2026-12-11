@@ -1,0 +1,70 @@
+VoyageStay Test Execution Report
+================================
+
+Date of execution: 2026-12-11 19:17 IST
+Test command: .venv/bin/pytest -v
+Total tests executed: 46
+Passed: 46
+Failed: 0
+Skipped: 0
+Warnings: 0
+Flake8 (.venv/bin/flake8 .): PASSED (0 errors)
+Production DB (data/voyagestay.db) SHA-256: b3866ec73440eeff2ca006e49812fe27f7eefcccbf0c6a4030add98f8107b32e (unchanged)
+
+Actual Test Output
+------------------
+============================= test session starts ==============================
+platform darwin -- Python 3.13.14, pytest-9.2.0, pluggy-1.7.0 -- /Users/ryane/College/Case Studies/Python/VoyageStay/.venv/bin/python3.13
+cachedir: .pytest_cache
+rootdir: /Users/ryane/College/Case Studies/Python/VoyageStay
+plugins: Faker-40.69.0
+collecting ... collected 46 items
+
+tests/test_data_cleaner.py::test_assign_season_all_months[12-Winter] PASSED [  2%]
+tests/test_data_cleaner.py::test_assign_season_all_months[1-Winter] PASSED [  4%]
+tests/test_data_cleaner.py::test_assign_season_all_months[2-Winter] PASSED [  6%]
+tests/test_data_cleaner.py::test_assign_season_all_months[3-Summer] PASSED [  8%]
+tests/test_data_cleaner.py::test_assign_season_all_months[4-Summer] PASSED [ 10%]
+tests/test_data_cleaner.py::test_assign_season_all_months[5-Summer] PASSED [ 13%]
+tests/test_data_cleaner.py::test_assign_season_all_months[6-Monsoon] PASSED [ 15%]
+tests/test_data_cleaner.py::test_assign_season_all_months[7-Monsoon] PASSED [ 17%]
+tests/test_data_cleaner.py::test_assign_season_all_months[8-Monsoon] PASSED [ 19%]
+tests/test_data_cleaner.py::test_assign_season_all_months[9-Monsoon] PASSED [ 21%]
+tests/test_data_cleaner.py::test_assign_season_all_months[10-Post-monsoon] PASSED [ 23%]
+tests/test_data_cleaner.py::test_assign_season_all_months[11-Post-monsoon] PASSED [ 26%]
+tests/test_data_cleaner.py::test_clean_guests_normalizes_and_flags_duplicates PASSED [ 28%]
+tests/test_data_cleaner.py::test_clean_reservations_length_of_stay_and_overlaps PASSED [ 30%]
+tests/test_data_cleaner.py::test_pipeline_end_to_end_on_temp_db PASSED   [ 32%]
+tests/test_data_cleaner.py::test_clean_reservations_flags_invalid_dates PASSED [ 34%]
+tests/test_data_cleaner.py::test_clean_payments_distinguishes_expected_and_unexpected_nulls PASSED [ 36%]
+tests/test_etl.py::test_fetch_frankfurter_rates_success_and_inversion PASSED [ 39%]
+tests/test_etl.py::test_aed_fallback_and_api_failure_handling PASSED     [ 41%]
+tests/test_etl.py::test_upsert_replaces_synthetic_but_never_overwrites_api PASSED [ 43%]
+tests/test_etl.py::test_etl_full_conversion_idempotency_and_recalculation PASSED [ 45%]
+tests/test_etl.py::test_transaction_rolls_back_on_failure PASSED         [ 47%]
+tests/test_etl.py::test_fetch_frankfurter_rates_invalid_responses_and_config PASSED [ 50%]
+tests/test_etl.py::test_unsupported_currency_payment_is_unconverted PASSED [ 52%]
+tests/test_reservation_manager.py::test_date_validation_accepts_valid_dates PASSED [ 54%]
+tests/test_reservation_manager.py::test_date_validation_rejects_invalid_dates[2026-02-30-2026-03-02] PASSED [ 56%]
+tests/test_reservation_manager.py::test_date_validation_rejects_invalid_dates[2026-04-10-2026-04-10] PASSED [ 58%]
+tests/test_reservation_manager.py::test_date_validation_rejects_invalid_dates[2026-04-15-2026-04-10] PASSED [ 60%]
+tests/test_reservation_manager.py::test_date_validation_rejects_invalid_dates[20260410-20260415] PASSED [ 63%]
+tests/test_reservation_manager.py::test_date_validation_rejects_invalid_dates[10-04-2026-15-04-2026] PASSED [ 65%]
+tests/test_reservation_manager.py::test_maintenance_and_missing_room_rejected PASSED [ 67%]
+tests/test_reservation_manager.py::test_overlap_and_same_day_turnover PASSED [ 69%]
+tests/test_reservation_manager.py::test_cancelled_reservation_does_not_block_room PASSED [ 71%]
+tests/test_reservation_manager.py::test_crud_and_update_self_exclusion PASSED [ 73%]
+tests/test_reservation_manager.py::test_delete_restricted_when_payment_exists PASSED [ 76%]
+tests/test_reservation_manager.py::test_reference_data_queries PASSED    [ 78%]
+tests/test_reservation_manager.py::test_update_room_updates_nightly_rate PASSED [ 80%]
+tests/test_reservation_manager.py::test_invalid_reservation_ids_and_fk_enforcement PASSED [ 82%]
+tests/test_reservation_manager.py::test_failed_update_leaves_reservation_unchanged PASSED [ 84%]
+tests/test_reservation_manager.py::test_cancel_reservation_normal_conditions PASSED [ 86%]
+tests/test_reservation_manager.py::test_cancel_overlapping_reservation_succeeds PASSED [ 89%]
+tests/test_reservation_manager.py::test_cancel_reservation_when_room_in_maintenance PASSED [ 91%]
+tests/test_reservation_manager.py::test_invalid_status_guest_and_capacity_rejected PASSED [ 93%]
+tests/test_sql_analysis.py::test_sql_analysis_view_joins_ranking_and_running_total PASSED [ 95%]
+tests/test_sql_analysis.py::test_index_creation_and_query_plan_improvement PASSED [ 97%]
+tests/test_sql_analysis.py::test_cross_check_detects_mismatch PASSED     [100%]
+
+============================== 46 passed in 0.28s ==============================

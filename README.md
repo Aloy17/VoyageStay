@@ -48,10 +48,11 @@ double-counting split payments.
 - **3NF SQLite Schema & Verification:** Six tables (`hotels`, `rooms`,
   `guests`, `reservations`, `payments`, `exchange_rates`) with `CHECK`,
   `UNIQUE`, and `ON DELETE RESTRICT` constraints.
-- **OOP Reservation CLI (`main.py`):**
-  Interactive menu supporting Create, Read, Update, and Delete operations,
-  custom `InvalidStayDatesError`, `Active` room checks, and non-cancelled
-  overlap prevention (allowing same-day checkout/check-in turnover).
+- **OOP Reservation CLI (`main.py` / `src/reservation_manager.py`):**
+  `main.py` provides the interactive menu while `src/reservation_manager.py`
+  implements `ReservationManager`, custom `InvalidStayDatesError`, CRUD
+  operations, `Active` room checks, non-cancelled overlap prevention (allowing
+  same-day turnover), and cancellation without availability blocking.
 - **Reproducible Seeding (`seed.py`):** Fixed-seed (`42`) generation of 6
   Kochi hotels, 120 rooms, 1,030 guests, 3,000 reservations, 3,221 payments, and
   1,900 exchange-rate records, with an idempotency guard.
@@ -104,13 +105,15 @@ VoyageStay/
 │   └── er_diagram.md            # Mermaid ER diagram
 ├── logs/                        # Runtime logs (gitignored)
 ├── reports/
-│   └── VoyageStay_Project_Report.pdf
+│   ├── VoyageStay_Project_Report.pdf
+│   └── test_results.txt
 ├── src/
+│   ├── reservation_manager.py   # ReservationManager & InvalidStayDatesError
 │   ├── data_cleaner.py          # Pandas cleaning and feature engineering
 │   ├── etl.py                   # Frankfurter API integration & payment ETL
 │   └── sql_analysis.py          # SQL runner, EXPLAIN QUERY PLAN, cross-check
-├── tests/                       # Pytest test suite (isolated temp DBs)
-├── main.py                      # ReservationManager, custom exception & CLI
+├── tests/                       # Pytest test suite (46 tests, temp DBs)
+├── main.py                      # Interactive reservation CLI
 ├── seed.py                      # Reproducible synthetic data generator
 ├── clean_data.py                # Data-cleaning pipeline entry point
 ├── run_etl.py                   # Exchange-rate ETL entry point
@@ -215,6 +218,9 @@ VoyageStay/
   pytest -v
   flake8 .
   ```
+
+  Runtime logs are written to `logs/etl.log` (ETL) and `logs/voyagestay.log`
+  (reservation management and data cleaning).
 
 ## 9. Seasonal Analysis & Example Outputs
 

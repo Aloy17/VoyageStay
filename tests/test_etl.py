@@ -379,7 +379,9 @@ def test_transaction_rolls_back_on_failure(etl_db, tmp_path):
     assert fk_check == []
 
 
-def test_fetch_frankfurter_rates_invalid_responses_and_config(tmp_path):
+def test_fetch_frankfurter_rates_invalid_responses_and_config(
+    tmp_path, monkeypatch
+):
     """HTTP errors, non-positive rates, empty rates, and bad timeout fail."""
     bad_resp = _mock_response({}, status_code=503)
     with patch("src.etl.requests.get", return_value=bad_resp):
@@ -410,7 +412,45 @@ def test_fetch_frankfurter_rates_invalid_responses_and_config(tmp_path):
         with pytest.raises(ExchangeRateError, match="no usable"):
             fetch_frankfurter_rates("https://api.frankfurter.dev/v1", 5)
 
-    bad_env = tmp_path / ".env"
-    bad_env.write_text("API_TIMEOUT=0\n", encoding="utf-8")
+    monkeypatch.setenv("API_TIMEOUT", "0")
     with pytest.raises(ExchangeRateError, match="API_TIMEOUT"):
-        load_etl_config(env_path=bad_env)
+        load_etl_config(env_path=tmp_path / ".env")
+
+
+def test_unsupported_currency_payment_is_unconverted(etl_db, tmp_path):
+    """Payments in unsupported currencies are skipped safely as unconverted."""
+    conn = sqlite3.connect(etl_db)
+    try:
+        conn.execute("PRAGMA foreign_keys = ON;")
+        jpy_rate_id = conn.execute(
+            "INSERT INTO exchange_rates "
+            "(currency_code, rate_date, inr_per_unit, source) "
+            "VALUES ('JPY', '2026-12-01', 0.56, 'Synthetic Reference');"
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO payments "
+            "(reservation_id, exchange_rate_id, payment_date, "
+            "amount_original, currency_code, amount_inr, payment_method) "
+            "VALUES (1, ?, '2026-12-07', 1000.0, 'JPY', 560.0, 'Card');",
+            (jpy_rate_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    payload = {
+        "amount": 1.0,
+        "base": "INR",
+        "date": "2026-12-07",
+        "rates": {"USD": 0.0125, "EUR": 0.01, "GBP": 0.008, "SGD": 0.016},
+    }
+    env_file = tmp_path / ".env"
+    env_file.write_text("ALLOW_SAMPLE_RATES=true\n", encoding="utf-8")
+
+    with patch("src.etl.requests.get", return_value=_mock_response(payload)):
+        summary = run_etl_pipeline(
+            db_path=etl_db, env_path=env_file, log_path=tmp_path / "etl.log"
+        )
+
+    assert summary["unconverted"] == 1
+    assert summary["foreign_converted"] == 5

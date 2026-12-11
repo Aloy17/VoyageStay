@@ -5,7 +5,7 @@ import sqlite3
 
 import pytest
 
-from main import InvalidStayDatesError, ReservationManager
+from src.reservation_manager import InvalidStayDatesError, ReservationManager
 
 SCHEMA_PATH = (
     Path(__file__).resolve().parent.parent / "database" / "schema.sql"
@@ -233,3 +233,78 @@ def test_failed_update_leaves_reservation_unchanged(manager):
     assert after is not None
     assert after["check_out_date"] == "2026-09-04"
     assert after["num_guests"] == 1
+
+
+def test_cancel_reservation_normal_conditions(manager):
+    """A reservation can be cancelled under normal conditions."""
+    res_id = manager.create_reservation(1, 1, "2026-10-01", "2026-10-04", 1)
+    assert manager.update_reservation(res_id, status="Cancelled") is True
+
+    cancelled = manager.get_reservation_by_id(res_id)
+    assert cancelled is not None
+    assert cancelled["status"] == "Cancelled"
+    assert cancelled["nightly_rate_inr"] == 5000.0
+
+
+def test_cancel_overlapping_reservation_succeeds(manager):
+    """Cancelling an overlapping reservation succeeds without room check."""
+    res1 = manager.create_reservation(1, 1, "2026-11-10", "2026-11-15", 1)
+
+    conn = sqlite3.connect(manager.db_path)
+    try:
+        conn.execute("PRAGMA foreign_keys = ON;")
+        res2 = conn.execute(
+            "INSERT INTO reservations "
+            "(booking_ref, room_id, guest_id, check_in_date, check_out_date, "
+            "num_guests, nightly_rate_inr, status) "
+            "VALUES ('BK-OVL-1', 1, 2, '2026-11-12', '2026-11-16', 1, "
+            "5000.0, 'Confirmed');"
+        ).lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+
+    assert manager.update_reservation(int(res2), status="Cancelled") is True
+
+    updated_res2 = manager.get_reservation_by_id(int(res2))
+    kept_res1 = manager.get_reservation_by_id(res1)
+    assert updated_res2 is not None
+    assert updated_res2["status"] == "Cancelled"
+    assert kept_res1 is not None
+    assert kept_res1["status"] == "Confirmed"
+
+
+def test_cancel_reservation_when_room_in_maintenance(manager):
+    """Cancelling an existing booking succeeds even if room is Maintenance."""
+    res_id = manager.create_reservation(1, 1, "2026-12-01", "2026-12-03", 1)
+
+    conn = sqlite3.connect(manager.db_path)
+    try:
+        conn.execute("PRAGMA foreign_keys = ON;")
+        conn.execute(
+            "UPDATE rooms SET status = 'Maintenance' WHERE room_id = 1;"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    assert manager.update_reservation(res_id, status="Cancelled") is True
+    cancelled = manager.get_reservation_by_id(res_id)
+    assert cancelled is not None
+    assert cancelled["status"] == "Cancelled"
+
+
+def test_invalid_status_guest_and_capacity_rejected(manager):
+    """Invalid status, missing guest, and over-capacity bookings fail."""
+    with pytest.raises(ValueError, match="Guest ID 999 does not exist"):
+        manager.create_reservation(999, 1, "2026-12-05", "2026-12-07", 1)
+
+    with pytest.raises(ValueError, match="exceeds room capacity"):
+        manager.create_reservation(1, 1, "2026-12-05", "2026-12-07", 5)
+
+    res_id = manager.create_reservation(1, 1, "2026-12-05", "2026-12-07", 1)
+    with pytest.raises(ValueError, match="Invalid status"):
+        manager.update_reservation(res_id, status="Archived")
+
+    with pytest.raises(ValueError, match="Guest ID 999 does not exist"):
+        manager.update_reservation(res_id, guest_id=999)
